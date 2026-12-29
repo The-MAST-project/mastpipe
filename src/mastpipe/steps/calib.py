@@ -32,7 +32,7 @@ import numpy as np
 import pandas as pd
 
 from mastpipe.config.models import CalibParams, DetectorConfig
-from mastpipe.core.model import CalibrationSet, Frame, FrameMeta, MasterCalib
+from mastpipe.core.model import CalibrationSet, Frame, FrameMeta, MasterCalib, readout_rate
 from mastpipe.core.times import to_utc, utc_iso
 
 STACK_METHODS = ("median", "mean")
@@ -110,8 +110,10 @@ def build_master(frames: list[Frame], kind: str, params: CalibParams) -> MasterC
     """Stack ``frames`` with ``params.stack_method`` / ``params.clip_sigma`` into a master.
 
     The validity record holds the keys that decide where the master applies: ``camera``,
-    ``binning``, ``readout_mode`` and ``amplifier`` (which every input must share, ``ValueError``
-    otherwise), the mean ``detector_temperature``, the mean ``mid_time`` (ISO-8601) and
+    ``binning``, ``readout_mode``, ``amplifier`` and ``pixel_readout_time`` (which every input
+    must share, ``ValueError`` otherwise; the readout times are compared as the speeds
+    :func:`~mastpipe.core.model.readout_rate` gives, and the first is recorded), the mean
+    ``detector_temperature``, the mean ``mid_time`` (ISO-8601) and
     the ``exposure_time``. For any kind but ``"bias"`` the exposure times must agree to
     :data:`EXPOSURE_TOLERANCE` (relative), ``ValueError`` otherwise — a dark or
     background of mixed exposures has no single scaling time, so the caller groups frames
@@ -126,6 +128,9 @@ def build_master(frames: list[Frame], kind: str, params: CalibParams) -> MasterC
         values = {getattr(meta, key) for meta in metas}
         if len(values) != 1:
             raise ValueError(f"master {kind}: inputs mix {key} values {sorted(map(str, values))}")
+    rates = {readout_rate(meta.pixel_readout_time) for meta in metas}
+    if len(rates) != 1:
+        raise ValueError(f"master {kind}: inputs mix pixel_readout_time values (readout speeds {sorted(rates)})")
     exposures = [meta.exposure_time for meta in metas if meta.exposure_time is not None]
     if kind != "bias" and exposures:
         spread = max(exposures) - min(exposures)
@@ -143,6 +148,7 @@ def build_master(frames: list[Frame], kind: str, params: CalibParams) -> MasterC
         "binning": metas[0].binning,
         "readout_mode": metas[0].readout_mode,
         "amplifier": metas[0].amplifier,
+        "pixel_readout_time": metas[0].pixel_readout_time,
         "detector_temperature": _mean_or_none(meta.detector_temperature for meta in metas),
         "mid_time": _mean_time_or_none(meta.mid_time for meta in metas),
         "exposure_time": _mean_or_none(meta.exposure_time for meta in metas),

@@ -17,6 +17,8 @@ from mastpipe.core.model import (
     TraceSet,
     WavelengthSolution,
     make_identifier,
+    readout_key,
+    readout_rate,
 )
 
 
@@ -279,7 +281,33 @@ def test_tables_require_named_columns():
         )
 
 
-def test_readout_key_joins_mode_and_amplifier():
-    assert make_meta(readout_mode="image", amplifier="em").readout_key == "image/em"
-    assert make_meta(readout_mode="image").readout_key == "image/unknown"
-    assert make_meta().readout_key == "unknown/unknown"
+def test_readout_key_joins_mode_amplifier_and_speed():
+    meta = make_meta(readout_mode="image", amplifier="em", pixel_readout_time=2e-05)
+    assert meta.readout_key == "image/em/0.05mhz"
+    assert make_meta(readout_mode="image", amplifier="em").readout_key == "image/em/unknown"
+    assert make_meta(readout_mode="image").readout_key == "image/unknown/unknown"
+    assert make_meta(pixel_readout_time=1e-06).readout_key == "unknown/unknown/1mhz"
+    assert make_meta().readout_key == "unknown/unknown/unknown"
+    assert readout_key("image", "em") == "image/em/unknown"
+
+
+@pytest.mark.parametrize(
+    ("pixel_readout_time", "rate"),
+    [
+        (2e-05, "0.05mhz"),
+        (2.0000001e-05, "0.05mhz"),
+        (1e-06, "1mhz"),
+        (3.33e-07, "3mhz"),
+        (1e-08, "100mhz"),
+        (None, "unknown"),
+        (0.0, "unknown"),
+        (-1e-06, "unknown"),
+        (float("nan"), "unknown"),
+        (float("inf"), "unknown"),
+    ],
+)
+def test_readout_rate_is_the_speed_in_mhz(pixel_readout_time, rate):
+    """Two significant figures of the rate, never an exponent; ``unknown`` for a time that
+    is missing or no time."""
+    assert readout_rate(pixel_readout_time) == rate
+    assert readout_key("image", "conventional", pixel_readout_time) == f"image/conventional/{rate}"

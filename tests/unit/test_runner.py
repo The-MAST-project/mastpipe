@@ -545,9 +545,18 @@ def test_group_readout_follows_the_science_frames():
         binned_ref("light_0.fits", "light", (1, 1), **em),
         binned_ref("sci_1.fits", "science", (1, 1), **conventional),
     ]
-    assert _group_readout(calibrations + science) == ("image/em", "em")
-    assert _group_readout(calibrations) == ("image/conventional", "conventional")
-    assert _group_readout([binned_ref("x.fits", "bias", (1, 1))]) == ("unknown/unknown", None)
+    assert _group_readout(calibrations + science) == ("image/em/unknown", "em")
+    assert _group_readout(calibrations) == ("image/conventional/unknown", "conventional")
+    assert _group_readout([binned_ref("x.fits", "bias", (1, 1))]) == ("unknown/unknown/unknown", None)
+
+
+def test_group_readout_follows_the_science_frames_speed():
+    """Frames of one mode and amplifier but another readout speed are of another readout."""
+    slow = {"readout_mode": "image", "amplifier": "conventional", "pixel_readout_time": 2e-05}
+    calibrations = [binned_ref(f"bias_{k}.fits", "bias", (1, 1), **slow) for k in range(5)]
+    science = [binned_ref("sci_0.fits", "science", (1, 1), **{**slow, "pixel_readout_time": 1e-06})]
+    assert _group_readout(calibrations + science) == ("image/conventional/1mhz", "conventional")
+    assert _group_readout(calibrations) == ("image/conventional/0.05mhz", "conventional")
 
 
 def usable_group(on_error: str = "continue") -> SimpleNamespace:
@@ -556,7 +565,7 @@ def usable_group(on_error: str = "continue") -> SimpleNamespace:
     return SimpleNamespace(
         effective=SimpleNamespace(detector=detector),
         binning=(1, 1),
-        readout_key="unknown/unknown",
+        readout_key="unknown/unknown/unknown",
         options=SimpleNamespace(on_error=on_error),
         summary=SimpleNamespace(failed=[], skipped=[]),
     )
@@ -613,13 +622,15 @@ def test_usable_frames_skips_a_frame_of_another_readout(tmp_path):
         meta = binned_ref(name, "bias", (1, 1), readout_mode="image", amplifier=amplifier).meta
         refs.append(FrameRef(path=tmp_path / name, extension=0, meta=meta))
     group = usable_group()
-    group.readout_key = "image/conventional"
+    group.readout_key = "image/conventional/unknown"
     frames = _usable_frames(group, refs, calibrate=False)
     assert [frame.meta.source for frame in frames] == ["a.fits", "b.fits"]
     assert group.summary.failed == []
-    assert group.summary.skipped == [Skipped("frame", "em.fits", "readout image/em is not the group's image/conventional")]
+    assert group.summary.skipped == [
+        Skipped("frame", "em.fits", "readout image/em/unknown is not the group's image/conventional/unknown")
+    ]
     group = usable_group("raise")
-    group.readout_key = "image/conventional"
+    group.readout_key = "image/conventional/unknown"
     assert [frame.meta.source for frame in _usable_frames(group, refs, calibrate=False)] == ["a.fits", "b.fits"]
     assert len(group.summary.skipped) == 1
 

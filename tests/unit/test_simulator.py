@@ -115,6 +115,7 @@ def test_simulate_night_writes_expected_frames(sim_night, highspec_effective):
         "VBIN",
         "READMODE",
         "OUTPTAMP",
+        "READTIME",
     ):
         assert card in header
     for card in ("GRATING", "LAMP", "OBJECT", "SHUTTER"):
@@ -146,6 +147,7 @@ def test_simulate_night_writes_expected_frames(sim_night, highspec_effective):
         assert meta.classification_rule == "header"
         assert meta.mid_time == row.mid_time
         assert meta.configuration == "Mg" and meta.fiber_preset is None
+        assert meta.readout_key == "image/conventional/0.05mhz"
         assert meta.arc_kind is None
     loaded = load_frame(by_file[science.name], highspec_effective.detector)
     assert loaded.shape == (398, 1598)
@@ -361,6 +363,26 @@ def test_no_cal_arcs_and_determinism(tmp_path, highspec_effective, survey_layout
     )
     assert not np.array_equal(fits.getdata(tmp_path / "a" / name), fits.getdata(tmp_path / "c" / name))
     assert not np.array_equal(first.throughput, third.throughput)
+
+
+def test_pixel_readout_time_per_exposure_type(tmp_path, highspec_effective, survey_layout, mg_lines):
+    """One readout time for the whole night, or one per exposure type with the default for
+    the types not named; the pixels do not depend on it."""
+    kwargs = {"seed": 1, "n_bias": 1, "n_dark": 1, "n_flat": 1, "n_full_arc": 0, "n_cal_arc": 0, "n_science": 1}
+
+    def night(name, **extra):
+        truth = simulate_night(highspec_effective, survey_layout, mg_lines, tmp_path / name, **kwargs, **extra)
+        return {row.exposure_type: tmp_path / name / row.file for row in truth.frames.itertuples()}
+
+    mixed = night("mixed", pixel_readout_time={"science": 1e-06})
+    times = {kind: fits.getheader(path)["READTIME"] for kind, path in mixed.items()}
+    assert times == {"bias": 2e-05, "dark": 2e-05, "flat": 2e-05, "background": 2e-05, "science": 1e-06}
+    fast = night("fast", pixel_readout_time=1e-06, site_layout=True)
+    assert {fits.getheader(path)["READTIME"] for path in fast.values()} == {1e-06}
+    for kind, path in mixed.items():
+        assert np.array_equal(fits.getdata(path), fits.getdata(fast[kind])), kind
+    with pytest.raises(ValueError, match="light"):
+        night("bad", pixel_readout_time={"light": 1e-06})
 
 
 def test_lab3_layout_simulates_arc_fibers_only(sim_night_lab3):

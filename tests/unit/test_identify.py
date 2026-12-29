@@ -342,6 +342,17 @@ def test_arc_lines_takes_the_masters_of_the_arcs_own_readout(sim_night_lab3, hig
     assert lines.calibrations == []
 
 
+def test_library_masters_are_of_the_frames_own_readout_speed(sim_night_lab3, highspec_effective, tmp_path):
+    """The 0.05 MHz bias of the library is not given to an arc read at 1 MHz."""
+    night_dir, truth = sim_night_lab3
+    names = _readout_library(night_dir, highspec_effective, tmp_path / "calib")
+    meta = _readout_ref(night_dir, truth, "em").meta
+    found = identify._library_masters(tmp_path / "calib", highspec_effective, meta)
+    assert found["bias"][1] == names["bias image/em"]
+    fast = replace(meta, pixel_readout_time=1e-06)
+    assert identify._library_masters(tmp_path / "calib", highspec_effective, fast) == {}
+
+
 def test_arc_lines_reads_the_given_library(sim_night_lab3, highspec_effective, lab3_layout, tmp_path):
     """``library_root`` replaces ``out_dir/calib``; an output folder without a library is
     not created by the lookup."""

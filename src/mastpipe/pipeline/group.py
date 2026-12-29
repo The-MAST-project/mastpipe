@@ -188,7 +188,7 @@ class _Group:
     binning: tuple[int, int]
     readout_key: str
     """:attr:`~mastpipe.core.model.FrameMeta.readout_key` of the group (:func:`_group_readout`):
-    the readout mode and amplifier library masters must share."""
+    the readout mode, amplifier and readout speed library masters must share."""
     amplifier: str | None
     """The group's output amplifier, whose gain and read noise calibrate its frames."""
     temperature: float | None
@@ -358,6 +358,7 @@ def _master_meta(group: _Group, master: MasterCalib) -> FrameMeta:
         binning=(int(binning[0]), int(binning[1])),
         readout_mode=validity.get("readout_mode"),
         amplifier=validity.get("amplifier"),
+        pixel_readout_time=validity.get("pixel_readout_time"),
         detector_temperature=validity.get("detector_temperature"),
         fiber_preset=group.preset,
         source=f"master {master.kind}",
@@ -465,8 +466,8 @@ def _unlisted_amplifiers(refs: Iterable[FrameRef], instrument: InstrumentConfig)
 
 
 def _readout_mismatch(group: _Group, ref: FrameRef) -> str | None:
-    """Why ``ref`` was not read out as the group (another readout mode or output amplifier:
-    :attr:`~mastpipe.core.model.FrameMeta.readout_key`); ``None`` when it was."""
+    """Why ``ref`` was not read out as the group (another readout mode, output amplifier or
+    readout speed: :attr:`~mastpipe.core.model.FrameMeta.readout_key`); ``None`` when it was."""
     if ref.meta.readout_key != group.readout_key:
         return f"readout {ref.meta.readout_key} is not the group's {group.readout_key}"
     return None

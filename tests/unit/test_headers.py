@@ -327,10 +327,39 @@ def test_amplifier_is_read_and_keyed(tmp_path, highspec_map):
     refs = {ref.meta.source: ref.meta for ref in scan_folder(tmp_path, "highspec", highspec_map)}
     assert refs["em.fits"].amplifier == "em"
     assert refs["em.fits"].readout_mode == "image"  # OUTPTAMP is no longer a readout-mode key
-    assert refs["em.fits"].readout_key == "image/em"
-    assert refs["conv.fits"].readout_key == "image/conventional"
+    assert refs["em.fits"].readout_key == "image/em/unknown"
+    assert refs["conv.fits"].readout_key == "image/conventional/unknown"
     assert refs["bare.fits"].amplifier is None
-    assert refs["bare.fits"].readout_key == "image/unknown"
+    assert refs["bare.fits"].readout_key == "image/unknown/unknown"
+
+
+def test_pixel_readout_time_is_read_and_keyed(tmp_path, highspec_map):
+    """``READTIME`` (seconds per pixel) is the readout speed of the key; a frame without the
+    card has an unknown speed, and a manifest column sets it."""
+    cards = {
+        "IMAGETYP": "Light",
+        "EXPOSURE": 30.0,
+        "DATE-OBS": "2026-10-01T18:00:00",
+        "READMODE": "Image",
+        "OUTPTAMP": "Conventional",
+    }
+    for name, extra in (("slow.fits", {"READTIME": 2e-05}), ("fast.fits", {"READTIME": 1e-06}), ("bare.fits", {})):
+        hdu = fits.PrimaryHDU(np.zeros((4, 4), dtype=np.uint16))
+        hdu.header.update({**cards, **extra})
+        hdu.writeto(tmp_path / name)
+    refs = {ref.meta.source: ref.meta for ref in scan_folder(tmp_path, "highspec", highspec_map)}
+    assert refs["slow.fits"].pixel_readout_time == pytest.approx(2e-05)
+    assert refs["slow.fits"].readout_key == "image/conventional/0.05mhz"
+    assert refs["fast.fits"].readout_key == "image/conventional/1mhz"
+    assert refs["bare.fits"].pixel_readout_time is None
+    assert refs["bare.fits"].readout_key == "image/conventional/unknown"
+
+    manifest = tmp_path / "frames.csv"
+    manifest.write_text("source,pixel_readout_time\nbare.fits,1e-06\nslow.fits,\n", encoding="utf-8", newline="")
+    refs = {ref.meta.source: ref.meta for ref in scan_folder(tmp_path, "highspec", highspec_map, manifest=manifest)}
+    assert refs["bare.fits"].pixel_readout_time == pytest.approx(1e-06)
+    assert refs["bare.fits"].readout_key == "image/conventional/1mhz"
+    assert refs["slow.fits"].readout_key == "image/conventional/0.05mhz"  # an empty cell is no override
 
 
 def test_an_undefined_card_counts_as_absent():

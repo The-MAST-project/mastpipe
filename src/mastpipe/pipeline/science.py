@@ -215,7 +215,7 @@ def _science_frame(group: _Group, ref: FrameRef) -> None:
     A frame not binned or read out as the group
     (:func:`~mastpipe.pipeline.group._check_binning`,
     :func:`~mastpipe.pipeline.group._check_readout`) fails rather than being calibrated
-    with masters and noise of another binning or amplifier."""
+    with masters and noise of another binning, amplifier or readout speed."""
     _check_binning(group, ref)
     _check_readout(group, ref)
     meta, params = ref.meta, group.params

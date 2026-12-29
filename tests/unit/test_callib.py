@@ -37,6 +37,7 @@ def make_meta(kind: str, mid_time: str, **kwargs) -> FrameMeta:
         "mid_time": mid_time,
         "readout_mode": "image",
         "amplifier": "conventional",
+        "pixel_readout_time": 2e-05,
         "detector_temperature": -60.0,
         "checksum": f"{kind}{mid_time[-8:].replace(':', '')}",
         "source": f"{kind}.fits",
@@ -52,6 +53,7 @@ def make_master(kind: str, mid_time: str, level: float, **kwargs) -> tuple[Maste
         "binning": meta.binning,
         "readout_mode": meta.readout_mode,
         "amplifier": meta.amplifier,
+        "pixel_readout_time": meta.pixel_readout_time,
         "detector_temperature": meta.detector_temperature,
         "mid_time": meta.mid_time,
         "exposure_time": meta.exposure_time,
@@ -69,6 +71,8 @@ def make_master(kind: str, mid_time: str, level: float, **kwargs) -> tuple[Maste
 
 CALIB = "calib0123456"
 """A calib hash for the reuse tests."""
+READOUT = "image/conventional/0.05mhz"
+"""The readout key of :func:`make_meta`'s frames."""
 
 
 def make_provenance() -> Provenance:
@@ -142,21 +146,21 @@ def test_find_by_inputs_matches_sorted_checksums(tmp_path):
     assert entry["calib_hash"] == CALIB
 
     # the same frames in any order find it, read back with its path
-    found = library.find_by_inputs("bias", ["c2", "c3", "c1"], "main", CALIB)
+    found = library.find_by_inputs("bias", ["c2", "c3", "c1"], "main", CALIB, READOUT)
     assert found is not None
     back, found_path = found
     assert found_path == path and float(back.data[0, 0]) == 500.0
     # the index as written, seen by a fresh instance, finds it too
-    assert CalibLibrary(tmp_path / "calib").find_by_inputs("bias", ["c1", "c2", "c3"], "main", CALIB)
+    assert CalibLibrary(tmp_path / "calib").find_by_inputs("bias", ["c1", "c2", "c3"], "main", CALIB, READOUT)
     # another set of frames, another kind or another camera does not
-    assert library.find_by_inputs("bias", ["c1", "c2"], "main", CALIB) is None
-    assert library.find_by_inputs("bias", ["c1", "c2", "c3", "c4"], "main", CALIB) is None
-    assert library.find_by_inputs("dark", ["c1", "c2", "c3"], "main", CALIB) is None
-    assert library.find_by_inputs("bias", ["c1", "c2", "c3"], "other", CALIB) is None
+    assert library.find_by_inputs("bias", ["c1", "c2"], "main", CALIB, READOUT) is None
+    assert library.find_by_inputs("bias", ["c1", "c2", "c3", "c4"], "main", CALIB, READOUT) is None
+    assert library.find_by_inputs("dark", ["c1", "c2", "c3"], "main", CALIB, READOUT) is None
+    assert library.find_by_inputs("bias", ["c1", "c2", "c3"], "other", CALIB, READOUT) is None
     # the same frames stacked under other parameters or another detector do not
-    assert library.find_by_inputs("bias", ["c1", "c2", "c3"], "main", "calibfedcba98") is None
+    assert library.find_by_inputs("bias", ["c1", "c2", "c3"], "main", "calibfedcba98", READOUT) is None
     # an empty set of frames never matches
-    assert library.find_by_inputs("bias", [], "main", CALIB) is None
+    assert library.find_by_inputs("bias", [], "main", CALIB, READOUT) is None
 
 
 def test_find_by_inputs_needs_a_recorded_calib_hash(tmp_path):
@@ -166,16 +170,16 @@ def test_find_by_inputs_needs_a_recorded_calib_hash(tmp_path):
     master, meta = make_master("bias", "2026-10-01T18:00:00", 500.0)
     library.add(master, Provenance("0.0.1", "cfg123", ["c1"], []), meta)
     assert library.list(kind="bias")[0]["calib_hash"] is None
-    assert library.find_by_inputs("bias", ["c1"], "main", CALIB) is None
+    assert library.find_by_inputs("bias", ["c1"], "main", CALIB, READOUT) is None
 
 
 def test_find_by_inputs_ignores_a_missing_file(tmp_path):
     library = CalibLibrary(tmp_path / "calib")
     master, meta = make_master("bias", "2026-10-01T18:00:00", 500.0)
     path = library.add(master, Provenance("0.0.1", "cfg123", ["c1"], []), meta, CALIB)
-    assert library.find_by_inputs("bias", ["c1"], "main", CALIB) is not None
+    assert library.find_by_inputs("bias", ["c1"], "main", CALIB, READOUT) is not None
     path.rename(tmp_path / "moved.fits")
-    assert library.find_by_inputs("bias", ["c1"], "main", CALIB) is None
+    assert library.find_by_inputs("bias", ["c1"], "main", CALIB, READOUT) is None
 
 
 def test_callib_find_matches_keys_temperature_and_time(tmp_path):
@@ -193,30 +197,30 @@ def test_callib_find_matches_keys_temperature_and_time(tmp_path):
 
     # the library is re-read from disk by a new instance
     library = CalibLibrary(tmp_path / "calib")
-    found = library.find("bias", "main", (1, 1), "image/conventional")
+    found = library.find("bias", "main", (1, 1), "image/conventional/0.05mhz")
     assert found is not None
     master, path = found
     assert float(master.data[0, 0]) == 3.0 and path.name.endswith("_bias.fits")  # the latest
-    master, _ = library.find("bias", "main", (1, 1), "image/conventional", temperature=-60.0)
+    master, _ = library.find("bias", "main", (1, 1), "image/conventional/0.05mhz", temperature=-60.0)
     assert float(master.data[0, 0]) == 2.0  # the warm one is outside the tolerance
-    master, _ = library.find("bias", "main", (1, 1), "image/conventional", temperature=-41.0)
+    master, _ = library.find("bias", "main", (1, 1), "image/conventional/0.05mhz", temperature=-41.0)
     assert float(master.data[0, 0]) == 3.0
     master, _ = library.find(
         "bias",
         "main",
         (1, 1),
-        "image/conventional",
+        "image/conventional/0.05mhz",
         temperature=-60.0,
         near_time="2026-10-01T20:00:00",
     )
     assert float(master.data[0, 0]) == 1.0  # nearest in time among the matches
-    master, _ = library.find("bias", "main", (2, 2), "image/conventional")
+    master, _ = library.find("bias", "main", (2, 2), "image/conventional/0.05mhz")
     assert float(master.data[0, 0]) == 4.0
-    assert library.find("bias", "main", (1, 1), "fast/conventional") is None
-    assert library.find("bias", "other", (1, 1), "image/conventional") is None
-    assert library.find("dark", "main", (1, 1), "image/conventional") is None
-    assert library.find("flat", "main", (1, 1), "image/conventional", configuration="Mg") is None
-    master, _ = library.find("flat", "main", (1, 1), "image/conventional", configuration="Halpha")
+    assert library.find("bias", "main", (1, 1), "fast/conventional/0.05mhz") is None
+    assert library.find("bias", "other", (1, 1), "image/conventional/0.05mhz") is None
+    assert library.find("dark", "main", (1, 1), "image/conventional/0.05mhz") is None
+    assert library.find("flat", "main", (1, 1), "image/conventional/0.05mhz", configuration="Mg") is None
+    master, _ = library.find("flat", "main", (1, 1), "image/conventional/0.05mhz", configuration="Halpha")
     assert float(master.data[0, 0]) == 5.0
 
 
@@ -224,24 +228,67 @@ def test_callib_find_separates_amplifiers(tmp_path):
     library = CalibLibrary(tmp_path / "calib")
     bias, meta = make_master("bias", "2026-10-01T18:00:00", 1.0)
     library.add(bias, make_provenance(), meta)
-    assert library.list("bias")[0]["readout_key"] == "image/conventional"
-    assert library.find("bias", "main", (1, 1), "image/em") is None
-    assert library.find("bias", "main", (1, 1), "image/conventional") is not None
+    assert library.list("bias")[0]["readout_key"] == "image/conventional/0.05mhz"
+    assert library.find("bias", "main", (1, 1), "image/em/0.05mhz") is None
+    assert library.find("bias", "main", (1, 1), "image/conventional/0.05mhz") is not None
 
 
-def test_callib_find_keys_an_older_entry_by_its_readout_mode(tmp_path):
+def test_callib_find_separates_readout_speeds(tmp_path):
+    """A master read at 0.05 MHz never stands for a 1 MHz frame, nor the reverse."""
     library = CalibLibrary(tmp_path / "calib")
-    bias, meta = make_master("bias", "2026-10-01T18:00:00", 1.0)
-    library.add(bias, make_provenance(), meta)
-    index = tmp_path / "calib" / INDEX_FILE
+    slow, meta = make_master("bias", "2026-10-01T18:00:00", 1.0)
+    slow_path = library.add(slow, make_provenance(), meta)
+    entry = library.list("bias")[0]
+    assert entry["pixel_readout_time"] == 2e-05 and entry["readout_key"] == READOUT
+    assert library.find("bias", "main", (1, 1), "image/conventional/1mhz") is None
+    fast, meta = make_master("bias", "2026-10-01T19:00:00", 2.0, pixel_readout_time=1e-06)
+    fast_path = library.add(fast, make_provenance(), meta)
+    assert library.find("bias", "main", (1, 1), "image/conventional/1mhz")[1] == fast_path
+    assert library.find("bias", "main", (1, 1), READOUT, near_time="2026-10-01T19:00:00")[1] == slow_path
+
+
+def age_index(root: Path, two_part: bool) -> None:
+    """Rewrite the index as an earlier version wrote it: before the readout speed was
+    recorded (``two_part``), or before the amplifier was."""
+    index = root / INDEX_FILE
     entries = json.loads(index.read_text(encoding="utf-8"))
     for entry in entries:
-        del entry["readout_key"]  # as written before the amplifier was recorded
+        del entry["pixel_readout_time"]
+        if two_part:
+            entry["readout_key"] = entry["readout_key"].rpartition("/")[0]
+        else:
+            del entry["readout_key"], entry["amplifier"]
     index.write_text(json.dumps(entries), encoding="utf-8")
-    library = CalibLibrary(tmp_path / "calib")
-    # its amplifier is unknown, so it never stands for a known one
-    assert library.find("bias", "main", (1, 1), "image/conventional") is None
-    assert library.find("bias", "main", (1, 1), "image/unknown") is not None
+
+
+@pytest.mark.parametrize(("two_part", "key"), [(True, "image/conventional/unknown"), (False, "image/unknown/unknown")])
+def test_callib_find_keys_an_older_entry_as_unknown(tmp_path, two_part, key):
+    """What an older entry does not record (the speed; the amplifier too, before that) is
+    unknown, so it never stands for a known one."""
+    root = tmp_path / "calib"
+    bias, meta = make_master("bias", "2026-10-01T18:00:00", 1.0)
+    CalibLibrary(root).add(bias, make_provenance(), meta)
+    age_index(root, two_part)
+    library = CalibLibrary(root)
+    for known in (READOUT, "image/conventional/1mhz"):
+        assert library.find("bias", "main", (1, 1), known) is None
+    assert library.find("bias", "main", (1, 1), key) is not None
+
+
+def test_an_older_master_is_built_again_in_place(tmp_path):
+    """An older entry stacked from the same frames is not reused for a known speed; the
+    master built instead has the same file name and takes the place of the entry and file."""
+    root = tmp_path / "calib"
+    bias, meta = make_master("bias", "2026-10-01T18:00:00", 1.0)
+    old = CalibLibrary(root).add(bias, make_provenance(), meta, CALIB)
+    age_index(root, two_part=True)
+    library = CalibLibrary(root)
+    assert library.find_by_inputs("bias", ["in1"], "main", CALIB, READOUT) is None
+    assert library.find_by_inputs("bias", ["in1"], "main", CALIB, "image/conventional/unknown") is not None
+    assert library.add(bias, make_provenance(), meta, CALIB) == old
+    (entry,) = CalibLibrary(root).list()
+    assert entry["readout_key"] == READOUT and entry["file_checksum"] == file_checksum(old)
+    assert library.find_by_inputs("bias", ["in1"], "main", CALIB, READOUT)[1] == old
 
 
 # ------------------------------------------------------------------------------ references

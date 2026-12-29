@@ -31,10 +31,13 @@ fields:
   binning_y: {keys: [VBIN], type: int}
   # READMODE is the Andor acquisition mode (always Image on the Newton); OUTPTAMP names the
   # output amplifier, which sets the gain and read noise: electron-multiplying at the site,
-  # conventional in the laboratory. The calibration library matches masters on both
-  # (FrameMeta.readout_key, e.g. image/em).
+  # conventional in the laboratory. READTIME, written by the control software's camera
+  # driver, is the pixel readout time in seconds: 2e-05 is a readout speed of 0.05 MHz,
+  # 1e-06 one of 1 MHz (the camera also has a 3 MHz setting). The calibration library
+  # matches masters on all three (FrameMeta.readout_key, e.g. image/em/0.05mhz).
   readout_mode: {keys: [READMODE], lower: true}
   amplifier: {keys: [OUTPTAMP], lower: true, map: {conventional: conventional, "electron multiplying": em}}
+  pixel_readout_time: {keys: [READTIME], type: float}
   exposure_type:
     keys: [IMAGETYP, OBSTYPE]
     lower: true

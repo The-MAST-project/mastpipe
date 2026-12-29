@@ -16,6 +16,7 @@ instances falls back to identity instead of an ambiguous element-wise test.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -64,11 +65,22 @@ def _check_columns(name: str, table: pd.DataFrame, columns: tuple[str, ...]) -> 
         raise ValueError(f"{name} is missing columns {missing}; expected {list(columns)}")
 
 
-def readout_key(readout_mode: str | None, amplifier: str | None) -> str:
-    """``"<readout_mode>/<amplifier>"`` (``"image/em"``), each part ``"unknown"`` when not
-    known: the key on which the calibration library matches masters, since the output
-    amplifier, not only the readout mode, sets the gain and read noise."""
-    return f"{readout_mode or 'unknown'}/{amplifier or 'unknown'}"
+def readout_rate(pixel_readout_time: float | None) -> str:
+    """The pixel readout speed of a time per pixel in seconds, in MHz to two significant
+    figures: ``"0.05mhz"`` for ``2e-05``, ``"1mhz"`` for ``1e-06``; ``"unknown"`` for a time
+    that is ``None``, not finite or not positive."""
+    if pixel_readout_time is None or not math.isfinite(pixel_readout_time) or pixel_readout_time <= 0:
+        return "unknown"
+    rounded = float(f"{1e-6 / pixel_readout_time:.2g}")  # back to a number: "100", not "1e+02"
+    return f"{rounded:g}mhz"
+
+
+def readout_key(readout_mode: str | None, amplifier: str | None, pixel_readout_time: float | None = None) -> str:
+    """``"<readout_mode>/<amplifier>/<rate>"`` (``"image/em/0.05mhz"``, the rate from
+    :func:`readout_rate`), each part ``"unknown"`` when not known: the key on which the
+    calibration library matches masters, since the output amplifier and the readout speed,
+    not only the readout mode, set the bias level, the gain and the read noise."""
+    return f"{readout_mode or 'unknown'}/{amplifier or 'unknown'}/{readout_rate(pixel_readout_time)}"
 
 
 @dataclass(frozen=True)
@@ -78,7 +90,8 @@ class FrameMeta:
     ``mid_time`` is UTC; ``timezone`` says how the header's stamp got there: ``"utc"``
     (the stamp carried an offset, or the map declares its clock UTC), ``"assumed-utc"``
     (a stamp without an offset taken as UTC by assumption) or the IANA zone it was read
-    in; ``None`` when the frame has no time.
+    in; ``None`` when the frame has no time. ``pixel_readout_time`` is the time the camera
+    takes to read one pixel, in seconds (its inverse is the readout speed).
 
     ``targets`` holds ``(telescope, target)`` pairs: one per telescope unit when the
     header or manifest names targets per unit, or a single ``("*", target)`` pair that
@@ -97,6 +110,7 @@ class FrameMeta:
     binning: tuple[int, int] = (1, 1)
     readout_mode: str | None = None
     amplifier: str | None = None
+    pixel_readout_time: float | None = None
     detector_temperature: float | None = None
     lamp_state: str | None = None
     fiber_preset: str | None = None
@@ -123,7 +137,7 @@ class FrameMeta:
     @property
     def readout_key(self) -> str:
         """The readout a master must share to calibrate this frame (:func:`readout_key`)."""
-        return readout_key(self.readout_mode, self.amplifier)
+        return readout_key(self.readout_mode, self.amplifier, self.pixel_readout_time)
 
     def target_for(self, telescope: str | None) -> str | None:
         """The target of ``telescope``: its own entry, else the ``"*"`` entry, else ``None``."""

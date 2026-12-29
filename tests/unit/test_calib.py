@@ -119,6 +119,7 @@ def test_build_master_validity_and_provenance():
         "binning": (1, 1),
         "readout_mode": "Image",
         "amplifier": None,
+        "pixel_readout_time": None,
         "detector_temperature": pytest.approx(-52.0),
         "mid_time": "2026-10-01T18:10:00",
         "exposure_time": 0.0,
@@ -218,6 +219,18 @@ def test_master_records_the_amplifier_and_refuses_a_mix():
     mixed = [frame(500.0, "bias", 0.0, amplifier="em"), frame(501.0, "bias", 0.0)]
     with pytest.raises(ValueError, match="amplifier"):
         build_master(mixed, "bias", CalibParams())
+
+
+def test_master_records_the_readout_time_and_refuses_a_mix():
+    """Every input shares the readout speed, compared as the readout key spells it: a
+    rounding difference of the header value is no mix, an unknown speed among known is."""
+    slow = frame(500.0, "bias", 0.0, pixel_readout_time=2e-05)
+    rounded = frame(501.0, "bias", 0.0, pixel_readout_time=2.0000001e-05)
+    assert build_master([slow, rounded], "bias", CalibParams()).validity["pixel_readout_time"] == 2e-05
+    for other in (1e-06, None):
+        mixed = [slow, frame(501.0, "bias", 0.0, pixel_readout_time=other)]
+        with pytest.raises(ValueError, match="pixel_readout_time.*0.05mhz"):
+            build_master(mixed, "bias", CalibParams())
 
 
 # -------------------------------------------------------------------- calibrate_frame

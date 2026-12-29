@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
@@ -92,6 +93,8 @@ EXPOSURE_S = {"bias": 0.0, "dark": 300.0, "flat": 5.0, "arc": 30.0}
 TEMPERATURE_C = -60.0
 READ_MODE = "Image"
 OUTPUT_AMPLIFIER = "Conventional"
+PIXEL_READOUT_TIME_S = 2e-05
+"""``READTIME`` of the simulated frames, seconds per pixel (0.05 MHz)."""
 TARGETS = ("target_a", "target_b", "target_c", "target_d")
 TELESCOPES_PER_TARGET = 5
 PROFILE_HALFWIDTH = 6
@@ -564,6 +567,7 @@ def _cards(
     start_time: str,
     configuration: str,
     target: str,
+    pixel_readout_time: float,
     unit_targets: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """The frame's header cards; ``unit_targets`` (telescope -> target) adds one
@@ -578,6 +582,7 @@ def _cards(
         "VBIN": 1,
         "READMODE": READ_MODE,
         "OUTPTAMP": OUTPUT_AMPLIFIER,
+        "READTIME": pixel_readout_time,
         "GRATING": configuration,
         "LAMP": LAMPS.get(exposure_type, "off"),
         "OBJECT": target,
@@ -586,7 +591,7 @@ def _cards(
     }
 
 
-def _site_cards(exposure_type: str, exposure: float, start_time: str) -> dict[str, Any]:
+def _site_cards(exposure_type: str, exposure: float, start_time: str, pixel_readout_time: float) -> dict[str, Any]:
     """The cards the control software writes: no grating, lamp, target, fiber-preset,
     shutter or ``DATE-OBS`` card; ``FRAME`` and ``DATE`` both stamp the exposure start."""
     return {
@@ -600,9 +605,21 @@ def _site_cards(exposure_type: str, exposure: float, start_time: str) -> dict[st
         "VBIN": 1,
         "READMODE": READ_MODE,
         "OUTPTAMP": OUTPUT_AMPLIFIER,
+        "READTIME": pixel_readout_time,
         "INSTRUME": SITE_INSTRUMENT,
         "PROGRAM": SITE_PROGRAM,
     }
+
+
+def _readout_times(pixel_readout_time: float | Mapping[str, float]) -> dict[str, float]:
+    """The pixel readout time of every exposure type; ``ValueError`` for a mapping that
+    names a type the simulator does not write."""
+    if not isinstance(pixel_readout_time, Mapping):
+        return dict.fromkeys(IMAGE_TYPES, float(pixel_readout_time))
+    unknown = sorted(set(pixel_readout_time) - set(IMAGE_TYPES))
+    if unknown:
+        raise ValueError(f"pixel_readout_time names unknown exposure types {unknown}; expected {sorted(IMAGE_TYPES)}")
+    return {**dict.fromkeys(IMAGE_TYPES, PIXEL_READOUT_TIME_S), **pixel_readout_time}
 
 
 def _write_fits(path: Path, data: np.ndarray, cards: dict[str, Any]) -> None:
@@ -644,6 +661,7 @@ def simulate_night(
     drift_gradient_px: float = 0.05,
     swap_fibers: tuple[int, int] | None = None,
     site_layout: bool = False,
+    pixel_readout_time: float | Mapping[str, float] = PIXEL_READOUT_TIME_S,
 ) -> SimTruth:
     """Write a synthetic night into ``out_dir`` and return (and save) its truth.
 
@@ -665,9 +683,13 @@ def simulate_night(
     (:func:`_site_cards`: ``IMAGETYP = 'light'`` on arcs, science and background frames,
     ``FRAME`` and ``DATE`` with milliseconds, ``INSTRUME``, no grating, lamp or target);
     the truth table's ``file`` is then that relative path. The pixels are the same either
-    way. Every random number comes from ``numpy.random.default_rng(seed)``
-    except the per-trace jitter, which comes from ``default_rng([seed, JITTER_STREAM])``.
+    way. ``pixel_readout_time`` (seconds) is what the ``READTIME`` card says: one value for
+    every frame, or a mapping from exposure type (a key of :data:`IMAGE_TYPES`) to value,
+    the types not named taking :data:`PIXEL_READOUT_TIME_S`, which makes a night of mixed
+    readout speeds; the pixels do not depend on it. Every random number comes from
+    ``numpy.random.default_rng(seed)`` except the per-trace jitter, which comes from ``default_rng([seed, JITTER_STREAM])``.
     """
+    readout_times = _readout_times(pixel_readout_time)
     if dispersion_jitter_px < 0:
         raise ValueError(f"dispersion_jitter_px must be >= 0, got {dispersion_jitter_px}")
     swap_rows = None
@@ -715,7 +737,8 @@ def simulate_night(
         data, cosmic = _build_frame(lit, detector, exposure_type, arc_kind, exposure, shifts, stretch, cosmic_rays, rng)
         if site_layout:
             name = f"{SITE_FOLDER}/acquisition-{k + 1:04d}/exposure-001.fits"
-            cards = _site_cards(exposure_type, exposure, exposure_start.isoformat(timespec="milliseconds"))
+            stamp = exposure_start.isoformat(timespec="milliseconds")
+            cards = _site_cards(exposure_type, exposure, stamp, readout_times[exposure_type])
         else:
             name = f"sim_{exposure_type}_{index:02d}.fits"
             target = science_object if exposure_type == "science" else exposure_type
@@ -725,6 +748,7 @@ def simulate_night(
                 exposure_start.isoformat(),
                 effective.configuration,
                 target,
+                readout_times[exposure_type],
                 unit_targets if exposure_type == "science" else None,
             )
         path = out_dir.joinpath(*name.split("/"))
@@ -787,6 +811,7 @@ def simulate_night(
             "dispersion_jitter_px": dispersion_jitter_px,
             "swap_fibers": None if swap_fibers is None else list(swap_fibers),
             "site_layout": site_layout,
+            "pixel_readout_times": readout_times,
             "exposures": exposures,
             "absorption_nm": list(ABSORPTION_NM),
             "absorption_depth": ABSORPTION_DEPTH,
