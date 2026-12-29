@@ -58,11 +58,12 @@ that lists them as its source.
 Masters are idempotent through their inputs: the library records the
 checksums of the frames each master was stacked from and a hash of the
 stacking parameters (`calib`) and the detector definition, and a run whose
-frames and stacking are the same reuses the library's master instead of
+frames, stacking and readout (mode, amplifier and speed) are the same reuses the library's master instead of
 building and overwriting it. A flat is reused only when it was calibrated
 with masters of the same content: it records the hash of their file checksums
 (`MPMKH`), so a bias rewritten under the same file name builds the flat again;
-a flat written before that card existed is built again once. Other stacking
+a flat written before that card existed is built again once, and so is a master
+indexed before the readout speed was recorded, for frames whose speed is known. Other stacking
 parameters build the masters again; `--force` rebuilds them regardless.
 
 ## Names

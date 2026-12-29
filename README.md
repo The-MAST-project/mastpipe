@@ -307,8 +307,9 @@ are: `exposure_type` (`bias`, `dark`, `flat`, `arc`, `science`, `background`,
 the older `target` column (the whole cell is one target name for every
 telescope; it has no per-unit syntax), `exposure_time`, `mid_time`
 (taken as the mid-exposure time, UTC unless it carries an offset), `binning`,
-`readout_mode`, `amplifier`, `detector_temperature`, `lamp_state`, `camera`,
-`instrument`, `classification_rule`. It is how frames without instrument
+`readout_mode`, `amplifier`, `pixel_readout_time` (seconds per pixel),
+`detector_temperature`, `lamp_state`, `camera`, `instrument`,
+`classification_rule`. It is how frames without instrument
 keywords, such as the laboratory data, enter the pipeline, and how a night names
 its fiber layout when `--layout` does not (the headers carry none):
 
@@ -347,7 +348,8 @@ out/
 ```
 
 `out/calib` is also the **calibration library**: `index.json` lists every
-master (camera, binning, readout mode, configuration, temperature, time) and
+master (camera, binning, readout mode, output amplifier and readout speed,
+configuration, temperature, time) and
 reference (identifier, `valid_from`) so later runs find them. Files are named
 `{instrument}_{configuration}_{camera}_{YYYYmmddTHHMMSS}_{checksum}_{kind}.fits`
 after the frame's UTC mid-time and the first six hex digits of its file's

@@ -12,6 +12,21 @@ meet and what to do.
   and no rule matched (a frame with no exposure time is deliberately left
   `unknown`, never scaled by a guess). Add a manifest row for it.
 
+"skipped <file>: readout image/conventional/0.05mhz is not the group's image/conventional/1mhz"
+: A calibration frame was read out otherwise than the science frames, so it is
+  left out: here at 0.05 MHz (`READTIME = 2e-05`) while the science frames were read
+  at 1 MHz (`1e-06`). The three parts are the readout mode, the output amplifier and
+  the readout speed. A bias or dark of another speed has another level and noise, so
+  none is ever substituted, and a flat or an arc follows the same rule. If nothing else
+  provides a bias the group fails with "no bias frames in the night and no bias
+  master in the library"; if only the dark or background is missing, the frames are
+  reduced without it (the steps in `mastpipe show` say what was applied). Take calibration frames at the science frames' speed, or
+  point `--library` at a library that holds masters of that speed. A science, `light`
+  or arc frame of another readout is a failure with the same message. When a part reads
+  `unknown` the header lacks its card (`READMODE`, `OUTPTAMP`, `READTIME`): if you know
+  how the frame was read, say so in the manifest (`readout_mode`, `amplifier`,
+  `pixel_readout_time`).
+
 "no frames of <instrument> in <folder>" / "night folder … is not a directory"
 : The path is wrong, or the folder has no FITS astropy can open of that
   instrument. A missing folder stops the command with status 4, reported in one

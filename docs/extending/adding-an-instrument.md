@@ -52,6 +52,9 @@ fields:
   instrument: {keys: [INSTRUME], lower: true}   # frames naming another instrument are skipped
   mid_time: {keys: [DATE-OBS], type: str, reference: start, timezone: utc}  # start | mid | end
   detector_temperature: {keys: [CCD-TEMP], type: float, missing_values: [-999]}
+  readout_mode: {keys: [READMODE], lower: true}
+  amplifier: {keys: [OUTPTAMP], lower: true}
+  pixel_readout_time: {keys: [READTIME], type: float}   # seconds per pixel
   exposure_type: {keys: [IMAGETYP], lower: true, map: {light: science, bias: bias}}
   lamp_state: {keys: [LAMP], lower: true}
   configuration: {keys: [BAND], lower: true, filename_regex: "_(?P<value>[ugri])_"}
@@ -67,7 +70,9 @@ classification:                # applied in order when the header has no valid t
 
 Nothing downstream of ingest sees a raw keyword, so a change of control
 software is a change of this file. Unresolved fields are recorded, never
-guessed. A `per_unit` field reads a keyword template once per telescope unit
+guessed. `readout_mode`, `amplifier` and `pixel_readout_time` make the readout key on
+which masters are matched to frames; a field the map leaves out is `unknown` for
+every frame, so masters of different readouts are then not told apart. A `per_unit` field reads a keyword template once per telescope unit
 (`{nn}` is the two-digit unit number) and gives the units whose keyword is
 present; it replaces `keys`, `filename_regex` and `default`. `targets` must be
 read this way (ingest takes it as unit–target pairs, and a map that gives it

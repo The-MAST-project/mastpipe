@@ -49,6 +49,14 @@ and `qa/` folders first. The calibration library in `calib/` may be kept: its
 old entries stay in the index but never match (their readout is keyed
 `…/unknown`), and the masters are rebuilt beside them.
 
+A library whose masters were indexed before the pixel readout speed was recorded
+keeps working. An old entry counts as one of unknown speed, so it never serves
+a frame whose speed is known: when the night's calibration frames are there, the
+masters are built again once, under the same file names, replacing the old files
+and entries, and the science products made with them are reduced again once. An
+old master whose frames are not in the night stays in the library, unused, until
+its own night is run again.
+
 ## Looking inside
 
 ```bash

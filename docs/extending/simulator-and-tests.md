@@ -40,6 +40,10 @@ classifies, plus `truth.npz` and `truth.json`:
   truth keeps the unswapped assignment: a pipeline that keys fibers correctly
   then disagrees with the truth on exactly those two, which is how the
   end-to-end test proves the truth comparison can see a fiber-identity bug;
+- `pixel_readout_time` is what the `READTIME` card says, in seconds (`2e-05`, 0.05 MHz,
+  by default): one value for the night, or a mapping from exposure type to value, such
+  as `{"science": 1e-06}`, which writes a night of mixed readout speeds. The pixels do not
+  depend on it;
 - `site_layout=True` writes the night the way the control software (`MAST_spec`)
   files it: frame `k` (from 1) is `highspec/acquisition-<kkkk>/exposure-001.fits`,
   one acquisition folder per frame, with a `seq.txt` in the night folder and in
@@ -47,7 +51,7 @@ classifies, plus `truth.npz` and `truth.json`:
   `dark` and `flat` as themselves, `light` for the arcs, the science frames and
   the background), `EXPOSURE`, `EXPREQ`, `FRAME` and `DATE` (both the exposure
   start, with milliseconds), `CCD-TEMP`, `HBIN`, `VBIN`, `READMODE`, `OUTPTAMP`,
-  `INSTRUME = 'Highspec'` and `PROGRAM = 'MAST'`; no grating, lamp, target,
+  `READTIME`, `INSTRUME = 'Highspec'` and `PROGRAM = 'MAST'`; no grating, lamp, target,
   fiber-preset, shutter or `DATE-OBS` card. The pixels are those of the same
   seed's default night, and the truth table's `file` is the relative path. Such a
   night reduces with `--configuration Mg --layout survey45` and no manifest: the

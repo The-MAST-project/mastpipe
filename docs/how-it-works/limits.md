@@ -28,7 +28,10 @@ laboratory frames. Known limits, and where each is headed:
   agreement figure is the acceptance test.
 - The HighSpec detector's gain and read noise in the instrument file, the
   defaults and the per-amplifier (`conventional`, `em`) values alike, are
-  placeholders to be measured.
+  placeholders to be measured. They do not depend on the readout speed or the
+  pre-amplifier gain (`PREAMP`), and the latter is not part of the key that matches
+  masters to frames: calibrate frames only with masters taken at the same
+  pre-amplifier gain.
 
 ## Why these limits are safe
 

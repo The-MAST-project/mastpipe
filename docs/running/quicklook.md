@@ -107,7 +107,7 @@ included), the reference solution's hash, the sorted checksums of the drift
 arcs it would use, the layout preset and the hash of its CSV file, a hash of
 the masters used and the frame's time zone. A product whose key changed is
 reduced again. Masters the calibration library already holds, stacked from
-the same frames with the same `calib` parameters and detector (and, for a
+the same frames with the same `calib` parameters, detector and readout (and, for a
 flat, calibrated with masters of the same content), are reused rather than
 rebuilt; `--force` rebuilds them. The case this is built for: the
 first science frames of a night are reduced before any calibration-fiber arc
