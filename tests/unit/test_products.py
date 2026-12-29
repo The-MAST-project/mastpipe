@@ -62,6 +62,7 @@ META = FrameMeta(
     mid_time="2026-10-01T20:30:15",
     binning=(1, 1),
     readout_mode="fast",
+    pixel_readout_time=2e-05,
     detector_temperature=-60.5,
     lamp_state="off",
     fiber_preset="survey45",
@@ -224,6 +225,7 @@ def test_master_roundtrip(tmp_path):
         "camera": "main",
         "binning": (1, 1),
         "readout_mode": "fast",
+        "pixel_readout_time": 2e-05,
         "detector_temperature": None,
         "mid_time": "2026-10-01T18:05:00",
         "exposure_time": 0.0,
@@ -405,10 +407,10 @@ def test_spectra_roundtrip_with_versions_and_drift(tmp_path):
         assert drift_header["MPDNST"] == 1 and drift_header["MPDST01"] == pytest.approx(2e-6)
         assert list(hdul["DRIFT"].data["WEIGHT"]) == [0.6, 0.4]
         primary = hdul[0].header
-        assert primary["MPNMK"] == 20
-        meta_keys = {primary[f"MPMK{n:02d}"] for n in range(1, 21)}
+        assert primary["MPNMK"] == 21
+        meta_keys = {primary[f"MPMK{n:02d}"] for n in range(1, 22)}
         assert {"instrument", "camera", "exposure_type", "binning", "unresolved"} <= meta_keys
-        assert "amplifier" in meta_keys
+        assert {"amplifier", "pixel_readout_time"} <= meta_keys
         assert "timezone" in meta_keys
         assert json.loads(primary["MPMV08"]) == [1, 1]
 

@@ -25,7 +25,7 @@ mastpipe identify night/arc_full.fits --out out --instrument highspec --configur
 ```
 
 The masters of the calibration library (`--library`, default `out/calib`)
-that match the arc's camera, binning, readout and temperature (the flat its
+that match the arc's camera, binning, readout (mode, amplifier and speed) and temperature (the flat its
 configuration too) are applied, the nearest in time, and the log names them
 (`masters applied: ...`); a master that matches in all but temperature (more
 than 2 °C away) is named in a warning rather than left out silently. Traces

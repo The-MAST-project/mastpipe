@@ -44,7 +44,7 @@ from typing import Any
 import pandas as pd
 
 from mastpipe.core.errors import LibraryBusyError, LibraryInvalidError
-from mastpipe.core.model import MasterCalib, ReferenceSolution, readout_key
+from mastpipe.core.model import MasterCalib, ReferenceSolution, readout_key, readout_rate
 from mastpipe.core.times import to_utc
 from mastpipe.instruments.registry import load_instrument
 from mastpipe.io.atomic import atomic_write, locked, staged
@@ -84,10 +84,13 @@ def registry_geometry(camera: str) -> Any:
 
 
 def _entry_readout_key(entry: dict[str, Any]) -> str:
-    """An index entry's ``readout_key``; for an entry indexed before it was recorded, its
-    ``readout_mode`` with an ``unknown`` amplifier."""
+    """An index entry's ``readout_key``, with ``unknown`` for the parts an older version did
+    not record: the speed of an entry without ``pixel_readout_time`` (its key has two
+    parts), the amplifier too of an entry without a ``readout_key``."""
     key = entry.get("readout_key")
-    return str(key) if key is not None else readout_key(entry.get("readout_mode"), None)
+    if key is None:
+        return readout_key(entry.get("readout_mode"), None)
+    return str(key) if "pixel_readout_time" in entry else f"{key}/{readout_rate(None)}"
 
 
 class CalibLibrary:
@@ -188,9 +191,10 @@ class CalibLibrary:
         """Write ``master`` as ``root/<product_name(meta_for_name, kind)>`` and index it.
 
         The entry records the master's validity (``camera``, ``binning``, ``readout_mode``,
-        ``amplifier``, ``detector_temperature``, ``mid_time``, ``exposure_time``), its
-        ``readout_key`` (:func:`~mastpipe.core.model.readout_key` of the validity's readout
-        mode and amplifier, on which :meth:`find` matches), the instrument and
+        ``amplifier``, ``pixel_readout_time``, ``detector_temperature``, ``mid_time``,
+        ``exposure_time``), its ``readout_key`` (:func:`~mastpipe.core.model.readout_key` of
+        the validity's readout mode, amplifier and pixel readout time, on which :meth:`find`
+        and :meth:`find_by_inputs` match), the instrument and
         configuration of ``meta_for_name``, the number of frames, the sorted checksums of
         the frames it was stacked from (``inputs``, from ``prov.inputs``, which the file's
         header carries too), the checksum of the written file (``file_checksum``) and
@@ -220,7 +224,10 @@ class CalibLibrary:
                 "binning": [int(b) for b in binning],
                 "readout_mode": validity.get("readout_mode"),
                 "amplifier": validity.get("amplifier"),
-                "readout_key": readout_key(validity.get("readout_mode"), validity.get("amplifier")),
+                "pixel_readout_time": validity.get("pixel_readout_time"),
+                "readout_key": readout_key(
+                    validity.get("readout_mode"), validity.get("amplifier"), validity.get("pixel_readout_time")
+                ),
                 "detector_temperature": validity.get("detector_temperature"),
                 "mid_time": validity.get("mid_time"),
                 "exposure_time": validity.get("exposure_time"),
@@ -246,10 +253,10 @@ class CalibLibrary:
     ) -> tuple[MasterCalib, Path] | None:
         """The master of ``kind`` that applies, read back, with its path; ``None`` without one.
 
-        ``camera``, ``binning`` and ``readout_key`` (``FrameMeta.readout_key``, readout mode
-        and output amplifier) must match exactly; an entry indexed before the amplifier was
-        recorded has no ``readout_key`` and is keyed by its ``readout_mode`` with an
-        ``unknown`` amplifier, so it never stands for a known amplifier; ``configuration``
+        ``camera``, ``binning`` and ``readout_key`` (``FrameMeta.readout_key``: readout mode,
+        output amplifier and readout speed) must match exactly, for every kind; an entry
+        indexed before the speed (or the amplifier) was recorded is keyed with an
+        ``unknown`` one, so it never stands for a known speed or amplifier; ``configuration``
         must match when given (a flat belongs to its grating); the entry's temperature must
         be within ``temperature_tolerance`` of ``temperature`` when both are known. Among
         several matches the nearest ``mid_time`` to ``near_time`` wins (an entry without a
@@ -296,16 +303,18 @@ class CalibLibrary:
         return read_master(path)[0], path
 
     def find_by_inputs(
-        self, kind: str, inputs: Sequence[str], camera: str, calib_hash: str
+        self, kind: str, inputs: Sequence[str], camera: str, calib_hash: str, readout_key: str
     ) -> tuple[MasterCalib, Path] | None:
         """The master of ``kind`` and ``camera`` stacked from exactly the frames whose
         checksums are ``inputs`` (in any order) under the same ``calib_hash`` (stacking
-        parameters and detector), read back, with its path; ``None`` when the library holds
+        parameters and detector) and indexed under ``readout_key`` (the frames'
+        ``FrameMeta.readout_key``), read back, with its path; ``None`` when the library holds
         none, when ``inputs`` is empty or when the indexed file is gone. An entry indexed
-        before inputs or the calib hash were recorded never matches (it is built again
-        once). Reads this instance's view of the index without the lock, like
-        :meth:`find`: a master another process added since may be missed (it is then built
-        again, which is only slower).
+        before inputs or the calib hash were recorded never matches, nor does one indexed
+        before the readout speed was, for frames of a known speed (it is built again once,
+        and the new master replaces the entry and its file). Reads this instance's view of
+        the index without the lock, like :meth:`find`: a master another process added since
+        may be missed (it is then built again, which is only slower).
         """
         wanted = sorted(str(checksum) for checksum in inputs)
         if not wanted:
@@ -314,6 +323,8 @@ class CalibLibrary:
             if entry.get("kind") != kind or entry.get("camera") != camera:
                 continue
             if entry.get("inputs") != wanted or entry.get("calib_hash") != calib_hash:
+                continue
+            if _entry_readout_key(entry) != readout_key:
                 continue
             path = self.root / str(entry["path"])
             if path.is_file():

@@ -23,7 +23,7 @@ fails, labelled ``group <camera>/(no configuration)``):
    cannot be read, is not binned as the group's science frames (the
    most common binning among them) or has another shape than the detector's (after crop
    and orientation) is recorded in ``failed`` and left out; one read out otherwise than the
-   group (another readout mode or amplifier) is recorded in ``skipped`` and left out,
+   group (another readout mode, amplifier or speed) is recorded in ``skipped`` and left out,
    while a science, ``light`` or arc frame of another binning or readout fails. A kind the night lacks, or
    none of whose frames survive, is taken from the library when it holds one that
    applies;

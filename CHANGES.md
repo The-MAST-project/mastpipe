@@ -2,6 +2,33 @@
 
 ## 0.0.1 (unreleased)
 
+- Readout speed in the master-matching key (2026-12-29): `FrameMeta.readout_key` has a
+  third part, the pixel readout speed in MHz to two significant figures
+  (`image/conventional/0.05mhz`, `.../1mhz`, `.../unknown`), from the new field
+  `FrameMeta.pixel_readout_time` (seconds per pixel; HighSpec's `READTIME` card, or the
+  manifest column of the same name). Science frames read at 1 MHz were calibrated,
+  silently, with a bias and dark read at 0.05 MHz; now masters are matched on the speed
+  too, for every frame type: calibration frames of another speed than the science frames
+  are listed under *skipped*, science, `light` and arc frames of another speed than their
+  group fail, and a group with no bias of its speed, in the night or in the library,
+  fails. `build_master` refuses inputs of mixed speeds; a master's validity and its index
+  entry record `pixel_readout_time`. `CalibLibrary.find_by_inputs` takes the frames'
+  `readout_key`. New `mastpipe.core.model.readout_rate`. `simulate_night` writes
+  `READTIME` (`pixel_readout_time=`, one value or one per exposure type). The
+  pre-amplifier gain (`PREAMP`) is not part of the key.
+- Upgrade notes for the readout speed: a library master indexed before this change counts
+  as one of unknown speed, so it is not used for frames whose headers carry `READTIME`.
+  The first run on a night built by an earlier version builds its masters again once,
+  under the same file names (the old files and index entries are replaced), and reduces
+  its science products again once (the masters' checksums enter their idempotence key,
+  `MPMKH`). An old master whose raw frames are not in the night is never matched to a
+  frame of known speed: run its own night again to have it back. Until then, a night
+  that borrowed its bias from the library fails, and one that borrowed only a dark, a
+  background or a flat is reduced without it. Frames without
+  `READTIME` (laboratory data) go on using the old masters, and nothing of theirs is
+  rebuilt. References are not keyed by the readout and are kept. A night whose science
+  frames were calibrated with masters of another speed now fails; its earlier products
+  stay in `spec/` and `qa/` and should not be used.
 - `quicklook` review fixes (2026-11-17): `--summary-json PATH` refuses any `PATH` inside
   the calibration library folder, existing or not (`could not write the result file
   PATH: ... lies in the calibration library ...; not written`); before, an empty night's

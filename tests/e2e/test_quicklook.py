@@ -42,6 +42,7 @@ from mastpipe.io.products import (
 )
 from mastpipe.pipeline.callib import CalibLibrary
 from mastpipe.pipeline.identify import run_identify
+from mastpipe.pipeline.masters import _masters_hash
 from mastpipe.pipeline.runner import RunOptions, RunSummary, Skipped, run_quicklook
 from mastpipe.sim.simulator import BIAS_LEVEL_ADU, simulate_night, undrift_x
 from mastpipe.steps.atlas import catalogue_arrays
@@ -213,7 +214,7 @@ def test_quicklook_without_reference_gives_nominal(nominal_run, night, out_dir):
     # masters, traces and the log are in place
     library = CalibLibrary(out_dir / "calib")
     assert {entry["kind"] for entry in library.list()} == {"bias", "dark", "background", "flat"}
-    assert library.find("bias", "main", (1, 1), "image/conventional") is not None
+    assert library.find("bias", "main", (1, 1), "image/conventional/0.05mhz") is not None
     assert len(list((out_dir / "calib").glob("*_traces.fits"))) == 1
     assert any(path.name.endswith("_traces.json") for path in summary.qc)
     logs = sorted((out_dir / "logs").glob("quicklook_*.log"))
@@ -853,7 +854,7 @@ def test_quicklook_continues_after_bad_frame(tmp_path, night):
         shutil.copy(night.dir / name, folder / name)
     # a science frame whose image is cut down to a stub: the calibration cannot apply
     header = fits.getheader(night.dir / good[0])
-    kept = ("IMAGETYP", "EXPOSURE", "GRATING", "OBJECT", "READMODE", "OUTPTAMP")
+    kept = ("IMAGETYP", "EXPOSURE", "GRATING", "OBJECT", "READMODE", "OUTPTAMP", "READTIME")
     cards = {key: header[key] for key in kept}
     cards["DATE-OBS"] = "2026-10-01T23:00:00"
     write_frame(folder / "sim_science_bad.fits", np.full((20, 30), 600, dtype=np.uint16), **cards)
@@ -928,7 +929,10 @@ def test_quicklook_skips_a_bias_of_another_amplifier(tmp_path, night):
     out = tmp_path / "out"
     summary = run_quicklook(folder, out, options())
     assert summary.failed == []
-    assert Skipped("frame", em_bias, "readout image/em is not the group's image/conventional") in summary.skipped
+    assert (
+        Skipped("frame", em_bias, "readout image/em/0.05mhz is not the group's image/conventional/0.05mhz")
+        in summary.skipped
+    )
     _, prov = read_master(next((out / "calib").glob("*_bias.fits")))
     assert em_checksum not in prov.inputs and len(prov.inputs) == len(biases) - 1
     assert len(spec_products(out)) == N_SCIENCE
@@ -954,6 +958,87 @@ def test_quicklook_drops_a_science_frame_of_another_amplifier(tmp_path, night):
     assert "image/em" in failed[em_frame] and "image/conventional" in failed[em_frame]
     produced = {read_spectra(p)[0].meta.source for p in spec_products(out)}
     assert produced == set(science[1:])
+
+
+def test_quicklook_refuses_masters_of_another_readout_speed(tmp_path, night, survey_layout, mg_lines):
+    """Science read at 1 MHz with every calibration frame at 0.05 MHz: the bias, dark and
+    background frames are recorded in ``skipped`` with both keys, and the group fails for
+    lack of a bias rather than being calibrated with one of another speed (exit 3)."""
+    folder = tmp_path / "night"
+    truth = simulate_night(
+        night.effective,
+        survey_layout,
+        mg_lines,
+        folder,
+        n_bias=2,
+        n_dark=1,
+        n_flat=1,
+        n_cal_arc=1,
+        n_science=1,
+        pixel_readout_time={"science": 1e-06},
+    )
+    out = tmp_path / "out"
+    summary = run_quicklook(folder, out, options())
+    (failure,) = summary.failed
+    assert failure.scope == "group"
+    assert failure.message == "no bias frames in the night and no bias master in the library"
+    reason = "readout image/conventional/0.05mhz is not the group's image/conventional/1mhz"
+    left_out = truth.frames.loc[truth.frames["exposure_type"].isin(["bias", "dark", "background"]), "file"]
+    assert len(left_out) == 4
+    for source in left_out:
+        assert Skipped("frame", source, reason) in summary.skipped
+    assert spec_products(out) == [] and CalibLibrary(out / "calib").list() == []
+    argv = ["quicklook", str(folder), "--out", str(tmp_path / "cli"), "--instrument", "highspec"]
+    assert main([*argv, "--layout", "survey45"]) == 3
+
+
+def test_quicklook_rebuilds_masters_indexed_without_a_speed_once(tmp_path, night):
+    """A night of one speed reduces as before. Its library as an earlier version indexed it
+    (a two-part readout key) has its masters built again once, in place, and the science
+    products follow the masters' content once; the next run finds everything done."""
+    out = tmp_path / "out"
+    first = run_quicklook(night.dir, out, options())
+    assert first.failed == [] and len(spec_products(out)) == N_SCIENCE
+    index = out / "calib" / "index.json"
+    entries = json.loads(index.read_text(encoding="utf-8"))
+    assert {entry["readout_key"] for entry in entries} == {"image/conventional/0.05mhz"}
+    names = sorted(entry["path"] for entry in entries)
+    for entry in entries:
+        del entry["pixel_readout_time"]
+        entry["readout_key"] = "image/conventional"
+        path = out / "calib" / entry["path"]
+        with fits.open(path, mode="update") as hdul:  # the validity did not say it either
+            header = hdul[0].header
+            count = header["MPNVAL"]
+            (n,) = [k for k in range(1, count + 1) if header[f"MPVALK{k:02d}"] == "pixel_readout_time"]
+            for k in range(n, count):
+                header[f"MPVALK{k:02d}"] = header[f"MPVALK{k + 1:02d}"]
+                header[f"MPVALV{k:02d}"] = header[f"MPVALV{k + 1:02d}"]
+            del header[f"MPVALK{count:02d}"], header[f"MPVALV{count:02d}"]
+            header["MPNVAL"] = count - 1
+        assert "pixel_readout_time" not in read_master(path)[0].validity
+    index.write_text(json.dumps(entries), encoding="utf-8")
+    # the science products were made with those files: their key holds the files' checksums
+    masters_hash = _masters_hash({name: (None, out / "calib" / name) for name in names})
+    for path in spec_products(out):
+        with fits.open(path, mode="update") as hdul:
+            assert hdul[0].header["MPMKH"] != masters_hash
+            hdul[0].header["MPMKH"] = masters_hash
+
+    second = run_quicklook(night.dir, out, options())
+    assert second.failed == []
+    assert sorted(second.reduced_again) == sorted(science_files(night.truth))
+    entries = CalibLibrary(out / "calib").list()
+    assert sorted(entry["path"] for entry in entries) == names
+    for entry in entries:
+        path = out / "calib" / entry["path"]
+        assert entry["readout_key"] == "image/conventional/0.05mhz"
+        assert entry["file_checksum"] == file_checksum(path)
+        assert read_master(path)[0].validity["pixel_readout_time"] == pytest.approx(2e-05)
+
+    third = run_quicklook(night.dir, out, options())
+    assert third.failed == [] and third.reduced_again == []
+    assert not {path.name for path in third.products} & set(names)
 
 
 def test_quicklook_fails_a_science_frame_of_another_binning(tmp_path, night):
@@ -990,7 +1075,7 @@ def test_quicklook_skips_a_full_arc_of_another_amplifier_among_the_trace_candida
     out = tmp_path / "out"
     summary = run_quicklook(folder, out, options())
     assert summary.failed == []
-    reason = "readout image/em is not the group's image/conventional"
+    reason = "readout image/em/0.05mhz is not the group's image/conventional/0.05mhz"
     em_arc = [item for item in summary.skipped if item.source == "sim_arc_full_em.fits"]
     assert em_arc == [Skipped("frame", "sim_arc_full_em.fits", reason)]
     _, prov = read_traceset(next((out / "calib").glob("*_traces.fits")))
@@ -1109,7 +1194,7 @@ def test_site_layout_writes_the_control_software_shape(site_night, night):
         assert header["IMAGETYP"] == site_types.get(row.exposure_type, "light")
         assert header["INSTRUME"] == "Highspec" and header["PROGRAM"] == "MAST"
         assert header["FRAME"] == header["DATE"] and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}", header["FRAME"])
-        for card in ("EXPOSURE", "EXPREQ", "CCD-TEMP", "HBIN", "VBIN", "READMODE", "OUTPTAMP"):
+        for card in ("EXPOSURE", "EXPREQ", "CCD-TEMP", "HBIN", "VBIN", "READMODE", "OUTPTAMP", "READTIME"):
             assert card in header
         for card in ("GRATING", "LAMP", "OBJECT", "OBJ01", "FIBPRE", "SHUTTER", "DATE-OBS", "TEMP"):
             assert card not in header

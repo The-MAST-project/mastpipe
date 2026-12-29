@@ -79,16 +79,17 @@ def _library_master(
     group: _Group, kind: str, frames: list[Frame], masters_hash: str | None
 ) -> tuple[MasterCalib, Path] | None:
     """The library's master of ``kind`` stacked from exactly ``frames`` (by checksum) under
-    the group's ``calib_hash`` and calibrated with masters of exactly the content
-    ``masters_hash`` says (:func:`_masters_hash` of the masters applied, the file's
+    the group's ``calib_hash`` and ``readout_key`` and calibrated with masters of exactly
+    the content ``masters_hash`` says (:func:`_masters_hash` of the masters applied, the file's
     ``MPMKH``; ``None`` for a master stacked from raw frames), to reuse instead of
     building it again; ``None`` under ``options.force`` or without one. Comparing content
     rather than file names catches a master rewritten under the same name; a flat written
-    before ``MPMKH`` was recorded reads as ``None`` and is built again once."""
+    before ``MPMKH`` was recorded reads as ``None`` and is built again once, and so is a
+    master indexed before the readout speed was, when the frames' speed is known."""
     if group.options.force:
         return None
     checksums = [frame.meta.checksum for frame in frames]
-    found = group.library.find_by_inputs(kind, checksums, group.effective.camera, group.calib_hash)
+    found = group.library.find_by_inputs(kind, checksums, group.effective.camera, group.calib_hash, group.readout_key)
     if found is None:
         return None
     stored = Provenance.from_header(fits.getheader(found[1]))

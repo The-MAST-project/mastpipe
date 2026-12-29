@@ -562,3 +562,26 @@ designer made, and from the rulings made while the plan was executed.
   `OSError` and `ValueError`; the summary is printed line by line, a line the encoding
   cannot spell is printed once more with backslash escapes. Neither console can change
   the exit status or cost the result file.
+
+## 2026-12-29 — Readout speed in the master-matching key
+
+- **The pixel readout speed joins the readout key, strictly, for every frame type**
+  (`image/conventional/0.05mhz`): the bias level and the read noise depend on the speed,
+  and a science frame read at 1 MHz was silently calibrated with a bias and dark read at
+  0.05 MHz. There is one key, used exactly as before: calibration frames of another key
+  are skipped, science, `light` and arc frames of another key fail, and a group without a
+  bias of its key fails rather than falling back on one of another speed.
+- **The key spells the speed in MHz to two significant figures**, from the pixel readout
+  time in seconds that the header gives (`READTIME`), and every comparison goes through
+  that text, so a rounding difference between two headers is no mismatch. A time that is
+  missing, not finite or not positive is `unknown`.
+- **A master indexed before the speed was recorded has an unknown speed**: it never
+  stands for a known one, and `find_by_inputs` compares the key too, so such a master is
+  built again once, in place, instead of being reused for ever under an entry no later
+  night could match.
+- **A looser rule for flats and arcs of another speed was considered and deferred**:
+  trace positions and line positions hardly depend on the speed, but a flat or arc of
+  another speed needs its own bias and noise, which one calibration set per group does
+  not hold.
+- **The pre-amplifier gain (`PREAMP`) is left out of the key for now**, as are gain and
+  read noise per speed in the detector configuration.

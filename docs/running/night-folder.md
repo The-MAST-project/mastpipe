@@ -55,22 +55,26 @@ what the logs, the QC files and the products' provenance call the frame's
 | science | the targets; no arc light |
 
 A kind the night lacks (say, no bias was taken) is taken from the calibration
-library in `out/calib`, matched on camera, binning, readout (the readout mode
-and the output amplifier, e.g. `image/em`) and temperature. Dark and
-background frames are stacked per exposure time.
+library in `out/calib`, matched on camera, binning, readout (the readout mode,
+the output amplifier and the pixel readout speed, e.g. `image/em/0.05mhz`) and
+temperature. Dark and background frames are stacked per exposure time.
 
 A group follows the binning and readout of its science frames and of its
 not-yet-resolved `light` frames (the most common among them; all its frames when
 it has neither). A calibration frame (bias, dark, background, flat, or a full
 arc that is a trace candidate) read out otherwise is left out and listed under
-*skipped* with the reason (`readout image/em is not the group's
-image/conventional`); it belongs to another set and does not change the exit
+*skipped* with the reason (`readout image/em/0.05mhz is not the group's
+image/conventional/0.05mhz`); it belongs to another set and does not change the exit
 status. A calibration frame binned otherwise, and a science, `light` or arc
 frame binned or read out otherwise, is dropped and recorded as a failure with
-the reason. A night that mixes frames with and without the `READMODE` and
-`OUTPTAMP` cards therefore loses the frames without them (their readout is
-`unknown/unknown`) whenever the group's own readout is known; give such frames
-their readout through the manifest (`readout_mode`, `amplifier`) to keep them.
+the reason. The rule is the same for every frame type: science frames read at
+1 MHz are calibrated only with bias, dark, background, flat and arc frames read
+at 1 MHz (or library masters of that speed). Without such a bias the group
+fails; without such a dark or background it is reduced with the bias alone. A night that mixes frames with and without the `READMODE`, `OUTPTAMP` and
+`READTIME` cards loses the frames without them (their readout is
+`unknown/unknown/unknown`) whenever the group's own readout is known; give such
+frames their readout through the manifest (`readout_mode`, `amplifier`,
+`pixel_readout_time`) to keep them.
 
 ## What the headers must say
 
@@ -155,9 +159,12 @@ suffix (`2026-10-01T18:02:30`).
 - the temperature from `TEMP` or `CCD-TEMP` (−999, Andor's "unstabilised",
   counts as missing);
 - the binning from `HBIN`/`VBIN`;
-- the readout from `READMODE` and the output amplifier from `OUTPTAMP`
+- the readout from `READMODE`, the output amplifier from `OUTPTAMP`
   (`Conventional` → `conventional`, `Electron Multiplying` → `em`), which
-  together select the gain and read noise and are matched by the library;
+  selects the gain and read noise, and the pixel readout time in seconds from
+  `READTIME` (`2e-05` is a readout speed of 0.05 MHz, `1e-06` one of 1 MHz). The
+  library matches the three together, as `image/em/0.05mhz`; the speed is the
+  rate in MHz to two significant figures, and a part no card gives is `unknown`;
 - the targets, one per telescope: the cards `OBJ01`…`OBJ20` when the control
   software writes them (none does yet), else one `OBJECT` card that applies to
   every science fiber. Only a missing card, a blank one or a logical one
@@ -216,8 +223,9 @@ target name for every telescope, with no per-unit syntax, so `;` and `=` are
 part of the name),
 `exposure_time`, `mid_time` (taken as the mid-exposure time; a stamp with an
 explicit offset is honoured and converted to UTC, a naive one is UTC),
-`binning`, `readout_mode`, `amplifier`, `detector_temperature`, `lamp_state`,
-`camera`, `instrument`, `classification_rule`.
+`binning`, `readout_mode`, `amplifier`, `pixel_readout_time` (seconds per pixel,
+e.g. `2e-05`), `detector_temperature`, `lamp_state`, `camera`, `instrument`,
+`classification_rule`.
 
 An error in the manifest itself (a path that cannot be read, such as a folder; a file
 that is not UTF-8 CSV; rows with more cells than the header, as a trailing comma on every
