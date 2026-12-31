@@ -23,7 +23,7 @@ troubleshooting
 pip install "git+<repository>"
 # once per grating and fiber layout: the first reference solution from a full arc
 mastpipe identify night/arc_full.fits --out out --instrument highspec --configuration Mg --stored-anchors
-# every night, from the site's folder (the control software names no grating)
+# every night, from the site's folder (frames taken by hand name no grating)
 mastpipe quicklook <night>/highspec --out out --instrument highspec --configuration Mg --layout survey45
 mastpipe show out/spec/highspec_Mg_main_20261001T221500_3f9a1c_spec.fits
 ```

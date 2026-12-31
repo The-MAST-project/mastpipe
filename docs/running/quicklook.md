@@ -45,11 +45,11 @@ Per camera and grating found in the folder:
   qualify. With none, the frame gets status `reference`.
 
 `--configuration Mg`
-: The grating of frames whose header does not name it (no `GRATING` card and
-  no grating alias in the file name). HighSpec ships one configuration today,
+: The grating of frames whose header does not name it (no `GRATING` or
+  `DISPERSR` card and no grating alias in the file name). HighSpec ships one configuration today,
   `Mg`; the fleet also names `Halpha` and `Ca`, which become valid here once their
   grating files are added under `instruments/highspec/gratings/`. The control
-  software writes no such card today, so a night from the site needs this
+  software writes the card only on plan frames today, so frames taken by hand need this
   option; without it those frames are not reduced and their group,
   `group main/(no configuration)`, fails with the list of the instrument's
   configurations. A frame that names its grating

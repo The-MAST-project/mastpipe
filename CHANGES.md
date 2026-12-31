@@ -2,6 +2,8 @@
 
 ## 0.0.1 (unreleased)
 
+- HighSpec header map (2026-12-31): the grating is also read from `DISPERSR`, the card the
+  control software writes, when a frame has no `GRATING` card.
 - Readout speed in the master-matching key (2026-12-29): `FrameMeta.readout_key` has a
   third part, the pixel readout speed in MHz to two significant figures
   (`image/conventional/0.05mhz`, `.../1mhz`, `.../unknown`), from the new field
