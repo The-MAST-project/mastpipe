@@ -119,7 +119,8 @@ decided it (or `unclassified` when none did).
 
 ### Grating
 
-The grating comes from the `GRATING` card, spelled as the MAST fleet spells it
+The grating comes from the `GRATING` card, or from `DISPERSR`, the card the control
+software writes, spelled as the MAST fleet spells it
 (`Mg`, `Halpha`, `Ca`), or from a laboratory file name carrying the old alias
 (`mgb518`, `halpha`, `caiihk`), which the header map translates. When neither
 names it, pass it on the command line:
@@ -131,8 +132,8 @@ mastpipe quicklook <night>/highspec --out out --instrument highspec --configurat
 There is no silent default: without `--configuration`, frames whose grating is
 unknown are not reduced, the run records a failure that lists the
 configurations the instrument defines (`['Mg']` for HighSpec today, not every
-fleet grating name), and the exit status is 3. The control software writes no `GRATING` card today,
-so a night from the site needs the option.
+fleet grating name), and the exit status is 3. The control software writes
+`DISPERSR` only on frames taken by a plan today, so frames taken by hand at the site need the option.
 
 ### Time
 

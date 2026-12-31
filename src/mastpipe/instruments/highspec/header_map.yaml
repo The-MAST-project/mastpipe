@@ -55,10 +55,12 @@ fields:
   arc_kind: {keys: [ARCKIND], lower: true}
   lamp_state: {keys: [LAMP], lower: true}
   shutter_state: {keys: [SHUTTER], lower: true}
-  # GRATING carries the MAST_common grating name (Mg, Halpha, Ca) as is; laboratory file
+  # DISPERSR is the card the control software writes (on plan frames; MAST_spec#121 extends
+  # it to every frame), GRATING the pipeline's own name for it.
+  # Both carry the MAST_common grating name (Mg, Halpha, Ca) as is; laboratory file
   # names spell the grating mgb518 / halpha / caiihk, which are only aliases mapped here.
   configuration:
-    keys: [GRATING]
+    keys: [GRATING, DISPERSR]
     filename_regex: "(?P<value>mgb518|halpha|caiihk)"
     map: {mgb518: Mg, halpha: Halpha, caiihk: Ca}
   # Each telescope of an exposure has its own target. OBJ01..OBJ20 (one card per unit) is

@@ -8,7 +8,7 @@ registry discovers the block by file name.
 ## 1. The grating block
 
 `src/mastpipe/instruments/highspec/gratings/<name>.yaml`, where `<name>` is
-the configuration name the header map's `GRATING` keyword (or the file-name
+the configuration name the header map's `GRATING` or `DISPERSR` keyword (or the file-name
 pattern) resolves to:
 
 ```yaml
@@ -31,7 +31,7 @@ The geometry constants are the optical design's, as in the reduction notebook;
 they are never fitted. The `name` must equal the file stem and be one of the
 fleet's grating names, spelled exactly as the MAST fleet's shared vocabulary
 (the `MAST_common` repository) spells them and the control software writes
-them in `GRATING`. `mastpipe.vocab.GRATING_NAMES` mirrors that list (`Ca`,
+them in `DISPERSR`. `mastpipe.vocab.GRATING_NAMES` mirrors that list (`Ca`,
 `Halpha`, `Mg`, `Future`) and a CI job fails when the mirror and `MAST_common`
 diverge; the registry refuses a block with any other name. A new grating is
 therefore named in `MAST_common` first, then added to the mirror, then given
@@ -58,7 +58,7 @@ table does.
 
 ## 3. Add the header mapping
 
-The `GRATING` card carries the canonical name, which the header map passes
+The `GRATING` or `DISPERSR` card carries the canonical name, which the header map passes
 through unchanged (names are case-sensitive). Only when laboratory files carry
 another spelling in their file names (as `mgb518` stands for `Mg`) add it to
 the `configuration` field's `filename_regex` and map it to `<name>` in its

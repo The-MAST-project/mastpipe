@@ -86,6 +86,14 @@ def test_configuration_keeps_case_and_maps_lab_aliases():
     assert hm.resolve({}, "x_halpha.fits")[0]["configuration"] == "Halpha"
 
 
+def test_configuration_reads_the_control_software_dispersr_card():
+    hm = HeaderMap.from_dict(load_header_map("highspec"))
+    for grating in ("Mg", "Halpha", "Ca"):
+        assert hm.resolve({"DISPERSR": grating}, "exposure-001.fits")[0]["configuration"] == grating
+    # GRATING wins when a frame carries both
+    assert hm.resolve({"GRATING": "Mg", "DISPERSR": "Ca"}, "x.fits")[0]["configuration"] == "Mg"
+
+
 def test_classify_header_wins_then_rules():
     hmap = HeaderMap.from_dict(load_header_map("highspec"))
     base = {name: None for name in hmap.fields}
